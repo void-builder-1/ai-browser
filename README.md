@@ -1,29 +1,58 @@
 # ai-browser
 
-A terminal browser that an AI can fully control — navigate, read pages, log in,
-fill forms, submit, and manage cookies — from any MCP-capable agent
-(opencode, Claude Desktop, etc.). Humans get an interactive terminal CLI too.
+A full-featured terminal browser that an AI can completely control — navigate,
+read pages, log in, sign up, handle 2FA, generate disposable emails, store
+credentials, download files, and replay whole processes — from any MCP-capable
+agent (opencode, Claude Desktop, etc.). Humans get an interactive terminal CLI
+too.
+
+No UI needed: it renders pages to plain text with numbered LINKS and FORMS so
+an AI can act on `[3]` or `1.2` without a DOM. It works with plain HTML
+(fast, zero heavy deps) and can optionally upgrade to a real headless
+Chromium engine when Playwright is available.
 
 ## Features
 
-- Persistent session: cookies and history are saved to `~/.ai-browser/`, so
-  logins survive restarts.
-- Deterministic addressing: pages are rendered to plain text with numbered
-  LINKS and FORMS, so an AI can act on `[3]` or `1.2` without a DOM.
-- Full AI control via MCP (stdio): navigate, click, fill, submit, back/forward,
-  cookies, history, wait. The MCP server is zero-dependency by design —
-  it speaks newline-delimited JSON-RPC directly.
-- Interactive human mode: `python cli.py`.
+### Browser core
+- Persistent session: cookies and history saved to `~/.ai-browser/`, logins
+  survive restarts.
+- Deterministic addressing: pages render to text with numbered LINKS and
+  FORMS; the AI acts by index (`3`, `1.2`) or by name/id/CSS.
+- Multiple tabs, each with its own history, one shared session.
+- Page cache (LRU) — back/forward/reload are instant.
+- Retry-with-backoff and gzip on all requests for speed and reliability.
+- Proxy support (`http://`, `socks5://`).
+
+### AI agent tools (55 via MCP)
+- **Navigation**: navigate, read_page, back/forward/reload, history, tabs,
+  wait, wait_for_text, find_text, screenshot (JS mode), save/download/fetch.
+- **Forms**: fill, check, select, submit, click, extract, extract_json.
+- **Auth**: auto_login, auto_signup (auto-detects email/name/password/confirm
+  fields), analyze_page (detects login/signup/CAPTCHA/2FA).
+- **Credential vault**: save_credentials, get_credentials, list/delete,
+  auto_login_vault — passwords obfuscated on disk.
+- **Disposable email** (mail.tm API): create inbox, list messages, read,
+  extract verification codes — so signups that need an email address work.
+- **Macros**: record a whole process once, replay anywhere, with conditional
+  steps (`if_contains`, `goto`, `stop`).
+- **Detection**: CAPTCHA and 2FA/OTP pages are flagged so the AI knows a
+  human step is required.
+
+### JavaScript (optional)
+`enable_js()` upgrades to Playwright + Chromium headless for JS-only sites:
+- `pip install playwright && playwright install chromium`
+- (On Termux/Android use termux-x11; on desktop it works out of the box.)
 
 ## Try it offline (no internet needed)
 
 ```bash
 python demo_server.py        # terminal 1: a tiny login-protected site on :8080
 python cli.py http://127.0.0.1:8080/login   # terminal 2: human browser
-# login: admin / secret
+# login: admin / secret   (or emma / secret)
 ```
 
-Or let the AI do it (see below) with the demo site as the target.
+Or let the AI do the whole flow through MCP: navigate → signup → fetch →
+login → vault → email → macro.
 
 ## Install
 
@@ -49,38 +78,58 @@ Add to `opencode.json` (project or `~/.config/opencode/opencode.json`):
 }
 ```
 
-Restart opencode, then tell it: *"use the aibrowser MCP server to log into
+Restart opencode, then tell it: *"use the aibrowser MCP server to sign up on
 example.com and do X"*.
 
 ### With any other MCP client
 
-Point the client at `mcp_server.py` (stdio transport). Tools exposed:
+Point the client at `aibrowser/mcp_server.py` (stdio transport). 55 tools are
+exposed — the full list comes from `tools/list`, but the main workflow tools:
 
 | tool | purpose |
 |---|---|
 | `navigate(url)` | open a URL, returns text snapshot |
 | `read_page()` | readable text + numbered links + forms |
-| `list_links` / `list_forms` | enumerate |
-| `click(target)` | by index `3` or text/URL fragment |
-| `fill(target, value)` | by `form.field` index `1.2` or name/id |
-| `submit(form="1")` | logins, registrations, searches |
-| `back` / `forward` / `reload` / `history` | navigation |
-| `get_cookies` / `set_cookie` / `clear_cookies` | sessions |
-| `get_url` / `get_title` / `wait` | state |
+| `auto_login(u, p)` / `auto_signup(email, pass, name)` | one-shot auth |
+| `fill / check / select / submit / click` | drive forms |
+| `save_credentials / get_credentials / auto_login_vault` | vault |
+| `email_create / email_messages / email_read / email_code` | disposable mail |
+| `analyze_page()` | login/signup/CAPTCHA/2FA detection |
+| `record_start / record_stop / macro_run` | reusable processes |
+| `enable_js / screenshot / set_proxy / status` | advanced |
 
 ### The AI workflow pattern
 
-1. `navigate("https://target-site.com/login")`
-2. `read_page()` → see the numbered form fields
-3. `fill("1.1", "username")`, `fill("1.2", "password")`
-4. `submit("1")` → `read_page()` again
-5. `get_cookies()` to confirm the session; cookies persist on disk
+1. `navigate("https://target-site.com/signup")`
+2. `analyze_page()` → see the form structure and any 2FA/CAPTCHA
+3. `email_create()` → get a disposable address for the signup
+4. `auto_signup(email, "Str0ng!pass", "Alice")`
+5. `email_messages()` + `email_code(msg_id)` → read the verification email
+6. `fill("1.1", code)` + `submit("1")` → finish verification
+7. `save_credentials(site, email, pass)` → store for next time
+8. `get_cookies()` to confirm the session; cookies persist on disk
+
+## CLI commands
+
+`open`, `links`, `forms`, `click`, `fill`, `check`, `select`, `submit`,
+`login`, `signup`, `analyze`, `vault`/`vaultsave`/`vaultget`/`vaultdel`/
+`vlogin`, `mail`/`mailmsgs`/`mailread`/`mailcode`, `fetch`, `find`,
+`waitfor`, `cache`, `save`, `download`, `grab`, `grabjson`, `record`,
+`stop`, `run`, `macros`, `back`, `fwd`, `reload`, `cookies`, `clearcookies`,
+`history`, `js`, `shot`, `proxy`, `status`, `raw`, `url`, `title`, `help`,
+`quit`.
+
+## Tests
+
+```bash
+python test_engine.py    # 37 checks: nav, auth, vault, tabs, macros, cache...
+```
 
 ## Limitations
 
-- No JavaScript (it fetches raw HTML like lynx/w3m). Sites that require JS for
-  login won't work; most classic login/registration forms do.
-- No rendering of images/CSS — text only, by design.
+- No JavaScript unless you install Playwright (then `enable_js()`).
+- CAPTCHAs are detected and flagged for the AI, not solved automatically.
+- 2FA codes are read from the disposable inbox when the site emails them.
 
 ## License
 
