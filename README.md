@@ -54,12 +54,53 @@ python cli.py http://127.0.0.1:8080/login   # terminal 2: human browser
 Or let the AI do the whole flow through MCP: navigate → signup → fetch →
 login → vault → email → macro.
 
-## Install
+## Download & Install
+
+### 1. Download the code
+
+```bash
+git clone https://github.com/void-builder-1/ai-browser.git
+cd ai-browser
+```
+
+Or download the ZIP from GitHub: *Code → Download ZIP*, then unzip:
+
+```bash
+unzip ai-browser-main.zip
+cd ai-browser-main
+```
+
+### 2. Install dependencies
+
+Requires **Python 3.8+** and `pip`:
 
 ```bash
 pip install -r requirements.txt
-python cli.py            # human terminal browser
 ```
+
+(On Termux/Android: `pkg install python && pip install -r requirements.txt`.
+If pip is blocked system-wide, use a virtualenv: `python -m venv venv && source venv/bin/activate`.)
+
+### 3. Run
+
+```bash
+python cli.py            # human terminal browser
+python cli.py https://example.com   # open a URL directly
+```
+
+To uninstall, just delete the folder:
+
+```bash
+rm -rf ai-browser
+```
+
+### Optional: JavaScript engine
+
+```bash
+pip install playwright && playwright install chromium
+```
+
+(On Termux/Android use termux-x11; on desktop it works out of the box.)
 
 ## Let the AI drive it
 
